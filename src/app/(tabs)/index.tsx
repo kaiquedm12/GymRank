@@ -6,12 +6,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Label, Muted, styles as ui } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
 import { formatXp, levelFor } from '../../lib/levels';
+import { PENDING_GYM_NOTE } from '../../lib/gyms';
 import { getPosition } from '../../lib/location';
 import { supabase } from '../../lib/supabase';
 import { colors, radius, spacing } from '../../lib/theme';
 import type { Gym, Summary } from '../../lib/types';
 
-type CheckInResult = { ok: boolean; xp?: number; reason?: 'too_far' | 'already_checked_in'; distance_m?: number };
+type CheckInResult = {
+  ok: boolean;
+  xp?: number;
+  pending?: boolean;
+  reason?: 'too_far' | 'already_checked_in';
+  distance_m?: number;
+};
 
 // Dia atual no fuso do GymRank (o servidor usa America/Sao_Paulo).
 function todaySP() {
@@ -19,15 +26,18 @@ function todaySP() {
 }
 
 async function loadHome(gymId: string) {
-  const [summary, gym, lastCheckIn] = await Promise.all([
+  const [summary, gyms, lastCheckIn] = await Promise.all([
     supabase.rpc('my_summary'),
-    supabase.from('gyms').select('id, name, city, state').eq('id', gymId).single(),
+    supabase.from('gyms').select('id, name, city, state, status').eq('id', gymId),
     supabase.from('check_ins').select('local_day').order('local_day', { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (summary.error) throw summary.error;
+  const sum = summary.data as Summary;
   return {
-    summary: summary.data as Summary,
-    gym: (gym.data as Gym) ?? null,
+    summary: sum,
+    gym: ((gyms.data ?? [])[0] as Gym | undefined) ?? null,
+    // Trocou de academia no meio da temporada: o ranking segue na anterior até a virada.
+    switchPending: !!sum.season_gym_id && sum.season_gym_id !== gymId,
     checkedToday: lastCheckIn.data?.local_day === todaySP(),
   };
 }
@@ -39,6 +49,7 @@ export default function Home() {
   const [refreshing, setRefreshing] = useState(false);
   const [checking, setChecking] = useState(false);
   const [checkedToday, setCheckedToday] = useState(false);
+  const [switchPending, setSwitchPending] = useState(false);
   const gymId = profile?.home_gym_id ?? '';
 
   const refresh = useCallback(() => {
@@ -47,6 +58,7 @@ export default function Home() {
       .then((r) => {
         setSummary(r.summary);
         setGym(r.gym);
+        setSwitchPending(r.switchPending);
         setCheckedToday(r.checkedToday);
       })
       .catch(() => Alert.alert('Ops', 'Não foi possível carregar seus dados.'))
@@ -65,7 +77,8 @@ export default function Home() {
       const r = data as CheckInResult;
       if (r.ok) {
         setCheckedToday(true);
-        Alert.alert('Check-in feito!', `+${r.xp ?? 0} XP para você.`);
+        if (r.pending) Alert.alert('Check-in registrado', PENDING_GYM_NOTE);
+        else Alert.alert('Check-in feito!', `+${r.xp ?? 0} XP para você.`);
         refresh();
       } else if (r.reason === 'already_checked_in') {
         setCheckedToday(true);
@@ -108,6 +121,10 @@ export default function Home() {
             {gym ? `${gym.name}${gym.city ? ` · ${gym.city}` : ''}` : 'Carregando academia…'}
           </Muted>
         </View>
+        {gym?.status === 'pending' ? <Muted>{PENDING_GYM_NOTE}</Muted> : null}
+        {switchPending ? (
+          <Muted>Sua troca de academia vale no ranking a partir da próxima temporada.</Muted>
+        ) : null}
 
         <Card>
           <Label>XP da temporada</Label>

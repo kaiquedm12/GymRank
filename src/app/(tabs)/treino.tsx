@@ -9,12 +9,20 @@ import { supabase } from '../../lib/supabase';
 import { colors, radius, spacing } from '../../lib/theme';
 import type { Exercise, WorkoutSet } from '../../lib/types';
 
-type Session = { id: string; title: string; started_at: string; finished_at: string | null; xp_awarded: boolean };
+type Session = {
+  id: string;
+  title: string;
+  started_at: string;
+  finished_at: string | null;
+  xp_awarded: boolean;
+  is_valid: boolean;
+};
 type FinishResult = {
   valid: boolean;
   sets: number;
   minutes: number;
   xp: number;
+  workout_xp: number;
   records: { exercise_id: string; weight_kg: number; first: boolean; suspicious: boolean; xp: number }[];
 };
 
@@ -25,7 +33,7 @@ async function loadWorkout() {
   const [open, exercises, history] = await Promise.all([
     supabase
       .from('workout_sessions')
-      .select('id, title, started_at, finished_at, xp_awarded')
+      .select('id, title, started_at, finished_at, xp_awarded, is_valid')
       .is('finished_at', null)
       .order('started_at', { ascending: false })
       .limit(1)
@@ -33,7 +41,7 @@ async function loadWorkout() {
     supabase.from('exercises').select('id, name, muscle_group').order('name'),
     supabase
       .from('workout_sessions')
-      .select('id, title, started_at, finished_at, xp_awarded')
+      .select('id, title, started_at, finished_at, xp_awarded, is_valid')
       .not('finished_at', 'is', null)
       .order('started_at', { ascending: false })
       .limit(5),
@@ -115,7 +123,7 @@ export default function Treino() {
     const { data, error } = await supabase
       .from('workout_sessions')
       .insert({ title: 'Treino', gym_id: profile?.home_gym_id ?? null })
-      .select('id, title, started_at, finished_at, xp_awarded')
+      .select('id, title, started_at, finished_at, xp_awarded, is_valid')
       .single();
     setBusy(false);
     if (error) return Alert.alert('Ops', 'Não foi possível começar o treino.');
@@ -207,7 +215,11 @@ export default function Treino() {
             <Text style={ui.big}>+{result.xp} XP</Text>
             <Muted>
               {result.sets} séries em {result.minutes} min.{' '}
-              {result.valid ? 'Treino válido!' : `Não valeu XP de treino (mínimo ${MIN_SETS} séries e ${MIN_MINUTES} min).`}
+              {!result.valid
+                ? `Não valeu XP de treino (mínimo ${MIN_SETS} séries e ${MIN_MINUTES} min).`
+                : result.workout_xp > 0
+                  ? 'Treino válido!'
+                  : 'Treino válido! O XP de treino é 1 por dia e você já ganhou o de hoje.'}
             </Muted>
             {result.records.map((r) => (
               <Text key={r.exercise_id} style={s.record}>
@@ -272,7 +284,7 @@ export default function Treino() {
               <View key={h.id} style={s.rowBetween}>
                 <Muted>{new Date(h.started_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</Muted>
                 <Text style={{ color: h.xp_awarded ? colors.neon : colors.muted }}>
-                  {h.xp_awarded ? 'Valeu XP' : 'Sem XP'}
+                  {h.xp_awarded ? 'Valeu XP' : h.is_valid ? 'Válido, sem XP extra' : 'Não valeu'}
                 </Text>
               </View>
             ))}

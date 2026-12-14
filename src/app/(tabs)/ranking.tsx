@@ -5,6 +5,7 @@ import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Card, Label, Muted, styles as ui, Title } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
+import { PENDING_GYM_NOTE } from '../../lib/gyms';
 import { formatXp } from '../../lib/levels';
 import { supabase } from '../../lib/supabase';
 import { colors, radius, spacing } from '../../lib/theme';
@@ -13,23 +14,26 @@ import type { Gym, LeaderboardRow, Summary } from '../../lib/types';
 type Scope = 'gym' | 'city';
 type Season = { id: string; name: string; ends_on: string };
 
-async function loadRanking(scope: Scope, gymId: string) {
-  const { data: gym } = await supabase.from('gyms').select('id, name, city, state').eq('id', gymId).single();
+// O ranking usa a academia travada na temporada (troca só vale na próxima).
+async function loadRanking(scope: Scope, homeGymId: string) {
   const summary = await supabase.rpc('my_summary');
   if (summary.error) throw summary.error;
-  const seasonId = (summary.data as Summary).season_id;
+  const { season_id: seasonId, season_gym_id } = summary.data as Summary;
+  const gymId = season_gym_id ?? homeGymId;
+  const { data: gyms } = await supabase.from('gyms').select('id, name, city, state, status').eq('id', gymId);
+  const gym = ((gyms ?? [])[0] as Gym | undefined) ?? null;
   const [season, board] = await Promise.all([
     supabase.from('seasons').select('id, name, ends_on').eq('id', seasonId).single(),
     supabase.rpc('leaderboard', {
       p_scope: scope,
       p_gym_id: gymId,
-      p_city: (gym as Gym | null)?.city ?? null,
-      p_state: (gym as Gym | null)?.state ?? null,
+      p_city: gym?.city ?? null,
+      p_state: gym?.state ?? null,
       p_season_id: seasonId,
     }),
   ]);
   if (board.error) throw board.error;
-  return { gym: gym as Gym | null, season: season.data as Season | null, rows: (board.data as LeaderboardRow[]) ?? [] };
+  return { gym, season: season.data as Season | null, rows: (board.data as LeaderboardRow[]) ?? [] };
 }
 
 function daysLeft(endsOn: string) {
@@ -104,6 +108,7 @@ export default function Ranking() {
               ))}
             </View>
             {place ? <Muted>{place}</Muted> : null}
+            {gym?.status === 'pending' ? <Muted>{PENDING_GYM_NOTE}</Muted> : null}
             {scope === 'gym' && leader && (
               <Card style={{ borderColor: colors.gold }}>
                 <Label>{leader.title_pref === 'rainha' ? 'Rainha da academia' : 'Rei da academia'}</Label>

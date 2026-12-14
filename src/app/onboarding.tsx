@@ -4,7 +4,7 @@ import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Input, Loading, Muted, styles as ui, Title } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { createGym, nearbyGyms, registerOsmGym, setHomeGym } from '../lib/gyms';
+import { createGym, nearbyGyms, PENDING_GYM_NOTE, registerOsmGym, setHomeGym } from '../lib/gyms';
 import { Coords, getPosition } from '../lib/location';
 import { formatDistance, searchOsmGyms } from '../lib/osm';
 import { colors, radius, spacing } from '../lib/theme';
@@ -29,7 +29,9 @@ async function fetchGyms(): Promise<{ coords: Coords; items: Item[] }> {
     key: g.id,
     gymId: g.id,
     name: g.name,
-    subtitle: [g.city, g.state].filter(Boolean).join(' - ') || 'No GymRank',
+    subtitle:
+      (g.status === 'pending' ? 'Em validação · ' : '') +
+      ([g.city, g.state].filter(Boolean).join(' - ') || 'No GymRank'),
     distance_m: g.distance_m ?? 0,
   }));
   const knownNames = new Set(known.map((g) => norm(g.name)));
@@ -94,6 +96,7 @@ export default function Onboarding() {
     try {
       const { gym, existed } = await createGym(coords.lat, coords.lng, newName);
       if (existed) Alert.alert('Já existe', `Encontramos "${gym.name}" neste local e usamos ela.`);
+      else Alert.alert('Academia cadastrada', PENDING_GYM_NOTE);
       await setHomeGym(gym.id);
       await refreshProfile();
     } catch (e) {

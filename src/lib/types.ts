@@ -12,6 +12,7 @@ export type Gym = {
   name: string;
   city: string | null;
   state: string | null;
+  status?: 'approved' | 'pending';
   distance_m?: number;
 };
 
@@ -32,6 +33,7 @@ export type Summary = {
   career_xp: number;
   workouts_month: number;
   gym_rank: number | null;
+  season_gym_id: string | null; // academia que vale nesta temporada
   xp_to_next: number | null;
 };
 

@@ -38,7 +38,12 @@ export async function createGym(lat: number, lng: number, name: string) {
   return call<{ gym: Gym; existed: boolean }>({ lat, lng, name });
 }
 
-export async function setHomeGym(gymId: string) {
-  const { error } = await supabase.rpc('set_home_gym', { p_gym_id: gymId });
+// 'next_season': a troca só vale no ranking a partir da próxima temporada.
+export async function setHomeGym(gymId: string): Promise<'now' | 'next_season'> {
+  const { data, error } = await supabase.rpc('set_home_gym', { p_gym_id: gymId });
   if (error) throw new Error('Não foi possível salvar sua academia. Tente de novo.');
+  return (data as { effective?: 'now' | 'next_season' } | null)?.effective ?? 'now';
 }
+
+export const PENDING_GYM_NOTE =
+  'Academia em validação: o check-in só vale XP depois que 3 pessoas diferentes fizerem check-in nela.';
