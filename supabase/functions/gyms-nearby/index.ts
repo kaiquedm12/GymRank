@@ -5,7 +5,9 @@
 //                                          OpenStreetMap e a registra (sem confiar
 //                                          em nome/coordenada vindos do app)
 // POST { lat, lng, name }               -> cadastra academia que não existe no mapa,
-//                                          na posição atual do usuário
+//                                          na posição atual do usuário. Nasce
+//                                          "em validação" (não pontua até 3 pessoas
+//                                          diferentes fazerem check-in nela).
 //
 // A busca de candidatos no Overpass roda no celular: os servidores públicos do
 // Overpass bloqueiam IPs de nuvem como o das Edge Functions.
@@ -16,7 +18,6 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const OSM_API = 'https://api.openstreetmap.org/api/0.6';
 const UA = 'GymRank/0.1 (+https://github.com/kaiquedm12/GymRank)';
 const RADIUS = 5000;
-const MAX_USER_GYMS = 3;
 const MAX_REGISTER_DISTANCE_M = 15000;
 
 function fail(where: string, error: unknown) {
@@ -86,6 +87,9 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'invalid_body' }, 400);
   }
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    return json({ error: 'invalid_body' }, 400);
+  }
   const { lat, lng } = body;
   if (typeof lat !== 'number' || typeof lng !== 'number' || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     return json({ error: 'invalid_location' }, 400);
@@ -104,7 +108,10 @@ Deno.serve(async (req) => {
   // 1) Registrar academia do OpenStreetMap
   if (body.osm !== undefined) {
     const ref = typeof body.osm === 'string' ? body.osm : '';
-    const { data: known } = await admin.from('gyms').select('id, name, city, state').eq('source', 'osm').eq('external_id', ref).maybeSingle();
+    const { data: known, error: knownErr } = await admin
+      .from('gyms').select('id, name, city, state, status')
+      .eq('source', 'osm').eq('external_id', ref).maybeSingle();
+    if (knownErr) return fail('osm_lookup', knownErr);
     if (known) return json({ gym: known });
     const res = await fetchOsmGym(ref);
     if ('error' in res) return json({ error: res.error }, 400);
@@ -117,29 +124,21 @@ Deno.serve(async (req) => {
           location: `SRID=4326;POINT(${g.lon} ${g.lat})` },
         { onConflict: 'source,external_id' },
       )
-      .select('id, name, city, state')
+      .select('id, name, city, state, status')
       .single();
     if (error) return fail('osm_upsert', error);
     return json({ gym: data });
   }
 
-  // 2) Cadastrar academia que não está no mapa
+  // 2) Cadastrar academia que não está no mapa. Checagem de duplicada, limite
+  //    por usuário e gravação acontecem juntas no banco, com trava por usuário.
   if (body.name !== undefined) {
     const name = cleanText(body.name, 80);
     if (!name || name.length < 3) return json({ error: 'invalid_name' }, 400);
-    const { data: near } = await admin.rpc('gyms_near', { p_lat: lat, p_lng: lng, p_radius_m: 100 });
-    const existing = (near ?? []).find((g: { distance_m: number }) => g.distance_m <= 60);
-    if (existing) return json({ gym: existing, existed: true });
-    const { count } = await admin.from('gyms').select('id', { count: 'exact', head: true }).eq('created_by', userId);
-    if ((count ?? 0) >= MAX_USER_GYMS) return json({ error: 'limit_reached' }, 429);
-    const { data, error } = await admin
-      .from('gyms')
-      .insert({ source: 'user', external_id: crypto.randomUUID(), name,
-        location: `SRID=4326;POINT(${lng} ${lat})`, created_by: userId })
-      .select('id, name, city, state')
-      .single();
-    if (error) return fail('user_insert', error);
-    return json({ gym: data, existed: false });
+    const { data, error } = await admin.rpc('create_user_gym', { p_user: userId, p_name: name, p_lat: lat, p_lng: lng });
+    if (error) return fail('create_user_gym', error);
+    if (data?.error) return json({ error: data.error }, data.error === 'limit_reached' ? 429 : 400);
+    return json({ gym: data.gym, existed: data.existed });
   }
 
   // 3) Academias já ativas por perto

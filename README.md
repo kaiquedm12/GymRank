@@ -56,6 +56,19 @@ O app nunca escreve XP, nem altera horário de início de treino, academia
 principal ou séries de treinos já finalizados: isso é bloqueado por
 permissões de coluna e RLS. Temporadas são mensais (fuso America/Sao_Paulo).
 
+Regras de competição:
+
+- **Academia travada na temporada:** o XP do mês conta para a academia em que
+  você estava no início da temporada. Trocar de academia vale a partir da
+  próxima temporada; rankings passados não mudam.
+- **Academia cadastrada por usuário** nasce "em validação": não pontua e não
+  aparece no ranking até 3 pessoas diferentes fazerem check-in nela (o check-in
+  que valida já conta XP). Cada pessoa cadastra no máximo 3 academias.
+- **Recorde só em treino válido:** treino curto não vira marca de referência.
+- **Privacidade:** cada atleta lê só os próprios dados; de outras pessoas o app
+  vê apenas nome, título, academia e XP pelo ranking. Coordenadas e criador das
+  academias não são expostos.
+
 ## Estrutura
 
 ```
