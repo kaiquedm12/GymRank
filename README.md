@@ -64,9 +64,11 @@ Regras de competição:
 - **Academia cadastrada por usuário** nasce "em validação": não pontua e não
   aparece no ranking até 3 pessoas diferentes fazerem check-in nela (o check-in
   que valida já conta XP). Cada pessoa cadastra no máximo 3 academias.
+- **Temporada encerrada não muda:** uma academia aprovada depois do fim de
+  uma temporada não aparece no ranking daquela temporada.
 - **Recorde só em treino válido:** treino curto não vira marca de referência.
 - **Privacidade:** cada atleta lê só os próprios dados; de outras pessoas o app
-  vê apenas nome, título, academia e XP pelo ranking. Coordenadas e criador das
+  vê apenas nome, título, academia e XP pelo ranking (sem o id da conta). Coordenadas e criador das
   academias não são expostos.
 
 ## Estrutura

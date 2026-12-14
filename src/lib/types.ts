@@ -39,7 +39,7 @@ export type Summary = {
 
 export type LeaderboardRow = {
   rank: number;
-  user_id: string;
+  entry: number; // posição na lista; o ranking não expõe o id da conta
   display_name: string;
   title_pref: 'rei' | 'rainha';
   gym_name: string;

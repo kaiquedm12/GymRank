@@ -72,7 +72,7 @@ export default function Ranking() {
     <SafeAreaView style={ui.screen} edges={['top']}>
       <FlatList
         data={rows}
-        keyExtractor={(r) => r.user_id}
+        keyExtractor={(r) => String(r.entry)}
         contentContainerStyle={ui.content}
         refreshControl={
           <RefreshControl
