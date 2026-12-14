@@ -25,6 +25,7 @@ export default function TabsLayout() {
     >
       <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: icon('home') }} />
       <Tabs.Screen name="treino" options={{ title: 'Treino', tabBarIcon: icon('barbell') }} />
+      <Tabs.Screen name="ranking" options={{ title: 'Ranking', tabBarIcon: icon('trophy') }} />
     </Tabs>
   );
 }
